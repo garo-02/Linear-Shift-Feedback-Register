@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LFSR lock-up: x^5 + x^3 + 1</title>
+<style>
+  :root { --ink:#1d2433; --muted:#6b7385; --tap:#e08a1e; --in:#2f6fde; --res:#1f9d55; --lock:#d23b3b; --bg:#f6f7fa; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:960px; margin:0 auto; padding:28px 20px 40px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 18px; }
+  code { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.92em; background:#eceff4; padding:1px 5px; border-radius:4px; }
+  .card { background:#fff; border:1px solid #e1e5ec; border-radius:12px; padding:16px; }
+  svg { width:100%; height:auto; display:block; }
+  svg text { font-family:ui-monospace,Menlo,Consolas,monospace; }
+  .legend { display:flex; flex-wrap:wrap; gap:18px; font-size:13px; color:var(--muted); margin:2px 0 6px; }
+  .chip { display:inline-block; width:14px; height:14px; border-radius:4px; border:2px solid; vertical-align:-2px; margin-right:6px; }
+  .controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:14px 0 4px; }
+  button { font:inherit; padding:8px 16px; border-radius:8px; border:1px solid #c9d0dc; background:#fff; cursor:pointer; }
+  button:hover { background:#f0f3f8; }
+  button.primary { background:var(--in); border-color:var(--in); color:#fff; }
+  button.danger { background:var(--lock); border-color:var(--lock); color:#fff; }
+  .hint { color:var(--muted); font-size:13px; }
+  #caption { font-size:17px; font-weight:600; min-height:1.6em; margin-top:10px; }
+  #caption.lock { color:var(--lock); }
+  #eq { color:#39414f; min-height:1.5em; }
+  .notes { margin-top:22px; }
+  .notes h2 { font-size:16px; margin:18px 0 6px; }
+  .notes p, .notes li { color:#39414f; }
+  .regbox { cursor:pointer; }
+  .locked-outline { animation:pulse 1s ease-in-out infinite alternate; }
+  @keyframes pulse { from { stroke-opacity:1; } to { stroke-opacity:.45; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>LFSR lock-up: x<sup>5</sup> + x<sup>3</sup> + 1</h1>
+  <p class="sub">The register starts from a seed (any non-zero value). Each clock, the next bit into <code>s4</code> is
+    <code>d ⊕ s3 ⊕ s0</code>, where <code>d</code> is the incoming bit. Bits shift right and <code>s0</code> goes out.</p>
+
+  <div class="card">
+    <svg id="svg" viewBox="0 0 900 300" aria-label="LFSR diagram">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#9aa3b5"/>
+        </marker>
+      </defs>
+
+      <text x="120" y="160" text-anchor="middle" font-size="13" fill="#6b7385">incoming bitstream d</text>
+      <text x="120" y="176" text-anchor="middle" font-size="11" fill="#9aa3b5">(next bit on the right) →</text>
+      <text x="800" y="180" text-anchor="middle" font-size="13" fill="#6b7385">output</text>
+
+      <line x1="10" y1="200" x2="228" y2="200" stroke="#9aa3b5" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="270" y1="200" x2="321" y2="200" stroke="#9aa3b5" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="707" y1="200" x2="770" y2="200" stroke="#9aa3b5" stroke-width="2" marker-end="url(#arr)"/>
+
+      <g stroke="#9aa3b5" stroke-width="2" fill="none">
+        <path d="M675,166 L675,100 L449,100"/>
+        <path d="M435,166 L435,114"/>
+        <path d="M421,100 L250,100 L250,178" marker-end="url(#arr)"/>
+      </g>
+      <circle cx="435" cy="166" r="4" fill="#9aa3b5"/>
+      <circle cx="675" cy="166" r="4" fill="#9aa3b5"/>
+
+      <g>
+        <circle cx="435" cy="100" r="14" fill="#fff" stroke="#1d2433" stroke-width="2"/>
+        <line x1="421" y1="100" x2="449" y2="100" stroke="#1d2433" stroke-width="2"/>
+        <line x1="435" y1="86" x2="435" y2="114" stroke="#1d2433" stroke-width="2"/>
+      </g>
+      <text id="fLabel" x="435" y="70" text-anchor="middle" font-size="14" fill="#6b7385">f = s3 ⊕ s0</text>
+
+      <g>
+        <circle cx="250" cy="200" r="20" fill="#fff" stroke="#1d2433" stroke-width="2"/>
+        <line x1="230" y1="200" x2="270" y2="200" stroke="#1d2433" stroke-width="2"/>
+        <line x1="250" y1="180" x2="250" y2="220" stroke="#1d2433" stroke-width="2"/>
+      </g>
+      <text id="xorLabel" x="250" y="245" text-anchor="middle" font-size="13" fill="#6b7385">d ⊕ f</text>
+
+      <rect id="regOutline" x="313" y="156" width="404" height="88" rx="12" fill="none" stroke="#d6dbe4" stroke-width="2"/>
+      <g id="boxes"></g>
+      <g id="tokens"></g>
+
+      <text id="lockText" x="580" y="140" text-anchor="middle" font-size="22" font-weight="700" fill="#d23b3b" style="display:none">LOCK UP!</text>
+      <text id="outTrail" x="800" y="232" text-anchor="middle" font-size="13" fill="#6b7385"></text>
+    </svg>
+
+    <div class="legend">
+      <span><span class="chip" style="border-color:#e08a1e;background:#fdf0dc"></span>copies of the tap bits s3 and s0, and their XOR f</span>
+      <span><span class="chip" style="border-color:#2f6fde;background:#e3ecfc"></span>incoming bit d</span>
+      <span><span class="chip" style="border-color:#1f9d55;background:#e2f5ea"></span>d ⊕ f, the new bit going into s4</span>
+    </div>
+
+    <div id="caption"></div>
+    <div id="eq"></div>
+
+    <div class="controls">
+      <button id="btnZeros" class="primary">▶ All-zeros input</button>
+      <button id="btnLock" class="danger">▶ Lock up</button>
+      <button id="btnReset">Reset</button>
+      <span class="hint">Seed: <code id="seedText"></code> (click a box to change it)</span>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>How one clock works</h2>
+    <p>Copies of <code>s3</code> and <code>s0</code> go up to the small XOR, which gives <code>f</code>.
+      <code>f</code> goes down to the input XOR and meets the incoming bit <code>d</code>. XOR compares them:
+      same → 0, different → 1. That result enters <code>s4</code> while everything shifts right.</p>
+    <h2>The two buttons</h2>
+    <ul>
+      <li><b>All-zeros input:</b> the stream is <code>0 0 0 0 0</code>. With <code>d = 0</code> the new bit is just
+        <code>f</code>, so the seeded register keeps cycling like a normal LFSR. Zeros on the input alone don't lock it up.</li>
+      <li><b>Lock up:</b> the stream is a mix of 1s and 0s where every <code>d</code> happens to equal <code>f</code>.
+        Same bits give 0, so five 0s enter and the register becomes <code>00000</code>. Now <code>f = 0 ⊕ 0 = 0</code>,
+        and while the line idles at 0, every next bit is 0: it's stuck.</li>
+    </ul>
+    <h2>Why the seed can't be 00000</h2>
+    <p>x<sup>5</sup> + x<sup>3</sup> + 1 is primitive: with no input, any non-zero seed cycles through all 31 non-zero states.
+      <code>00000</code> is the one state it never leaves, which is why an LFSR is never seeded with it, and why landing there is called lock-up.</p>
+  </div>
+</main>
+
+<script>
+const HOLD_MS = 1000;   // pause on each settled frame
+const STAGES  = 5;      // clocks per run (one per register stage)
+
+const CX = [355, 435, 515, 595, 675];          // s4 s3 s2 s1 s0
+const CY = 200, XOR_X = 250, FX = 435, FY = 100, OUT_X = 770;
+const STREAM_X0 = 186, STREAM_DX = 34, STREAM_SHOW = 6;
+const NAMES = ["s4", "s3", "s2", "s1", "s0"];
+const COL = {
+  tap: { stroke: "#e08a1e", fill: "#fdf0dc", color: "#9a5a0c" },
+  in:  { stroke: "#2f6fde", fill: "#e3ecfc", color: "#1d2433" },
+  res: { stroke: "#1f9d55", fill: "#e2f5ea", color: "#15703c" },
+};
+
+// LFSR step on [s4, s3, s2, s1, s0]
+function step(s, d) {
+  const f = s[1] ^ s[4];
+  const nb = d ^ f;
+  return { f, nb, out: s[4], next: [nb, s[0], s[1], s[2], s[3]] };
+}
+// stream whose every bit equals the feedback, so 0 enters each clock
+function lockStream(seed) {
+  let s = seed.slice(), ds = [];
+  for (let k = 0; k < STAGES; k++) { const d = s[1] ^ s[4]; ds.push(d); s = step(s, d).next; }
+  return ds;
+}
+
+const NS = "http://www.w3.org/2000/svg";
+const $ = id => document.getElementById(id);
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function place(g, x, y, o) {
+  g._x = x; g._y = y; if (o !== undefined) g._o = o;
+  g.setAttribute("transform", `translate(${x},${y})`);
+  g.setAttribute("opacity", g._o);
+}
+function token(bit, x, y, opts = {}) {
+  const g = el("g", {}, $("tokens"));
+  const size = opts.size || 28;
+  el("rect", { x: -size/2, y: -size/2, width: size, height: size, rx: 7,
+               fill: opts.fill || "#fff", stroke: opts.stroke || "#9aa3b5",
+               "stroke-width": 2, "stroke-dasharray": opts.dash || "" }, g);
+  const t = el("text", { x: 0, y: 6, "text-anchor": "middle", "font-size": opts.font || 16,
+                         "font-weight": 700, fill: opts.color || "#1d2433" }, g);
+  t.textContent = bit;
+  g._o = 1; place(g, x, y, 1);
+  return g;
+}
+// position along a polyline at fraction p
+function along(pts, p) {
+  const segs = []; let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const L = Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]); segs.push(L); total += L;
+  }
+  let d = p * total;
+  for (let i = 0; i < segs.length; i++) {
+    if (d <= segs[i] || i === segs.length - 1) {
+      const q = segs[i] ? Math.min(1, d / segs[i]) : 1;
+      return [pts[i][0] + (pts[i+1][0] - pts[i][0]) * q, pts[i][1] + (pts[i+1][1] - pts[i][1]) * q];
+    }
+    d -= segs[i];
+  }
+}
+
+const boxEls = [], bitEls = [];
+NAMES.forEach((n, i) => {
+  const r = el("rect", { x: CX[i]-32, y: 168, width: 64, height: 64, rx: 8, fill: "#fff",
+                         stroke: "#1d2433", "stroke-width": 2, class: "regbox" }, $("boxes"));
+  r.addEventListener("click", () => { seed[i] ^= 1; resetView(); });
+  boxEls.push(r);
+  const lab = el("text", { x: CX[i], y: 262, "text-anchor": "middle", "font-size": 13, fill: "#6b7385" }, $("boxes"));
+  lab.textContent = n;
+  bitEls.push(el("text", { x: CX[i], y: 210, "text-anchor": "middle", "font-size": 28, "font-weight": 700,
+                           fill: "#1d2433", "pointer-events": "none" }, $("boxes")));
+});
+
+// cancellable timing
+let runId = 0;
+const CANCEL = Symbol("cancel");
+const ease = p => p < .5 ? 2*p*p : 1 - Math.pow(-2*p + 2, 2) / 2;
+function tween(ms, fn) {
+  const my = runId;
+  return new Promise((res, rej) => {
+    const t0 = performance.now();
+    (function f(t) {
+      if (my !== runId) return rej(CANCEL);
+      const p = Math.min(1, (t - t0) / ms);
+      fn(ease(p));
+      p < 1 ? requestAnimationFrame(f) : res();
+    })(t0);
+  });
+}
+function hold(ms) {
+  const my = runId;
+  return new Promise((res, rej) => setTimeout(() => my === runId ? res() : rej(CANCEL), ms));
+}
+
+let seed = [1, 1, 0, 1, 0];
+let state = seed.slice(), outBits = [], streamTokens = [];
+
+const renderReg = s => s.forEach((b, i) => { bitEls[i].textContent = b; });
+function setCaption(t, lock = false) { $("caption").textContent = t; $("caption").className = lock ? "lock" : ""; }
+const setEq = t => { $("eq").textContent = t; };
+function setLocked(on) {
+  const o = $("regOutline");
+  o.setAttribute("stroke", on ? "#d23b3b" : "#d6dbe4");
+  o.setAttribute("stroke-width", on ? 5 : 2);
+  o.setAttribute("class", on ? "locked-outline" : "");
+  $("lockText").style.display = on ? "" : "none";
+  boxEls.forEach(b => b.setAttribute("fill", on ? "#fdecec" : "#fff"));
+}
+const setOut = () => { $("outTrail").textContent = outBits.length ? "out: " + outBits.slice(-4).join(" ") : ""; };
+
+function resetView() {
+  runId++;
+  $("tokens").innerHTML = ""; streamTokens = [];
+  state = seed.slice(); outBits = []; setOut(); renderReg(state); setLocked(false);
+  $("fLabel").textContent = "f = s3 ⊕ s0";
+  $("xorLabel").textContent = "d ⊕ f";
+  $("seedText").textContent = seed.join("");
+  if (seed.every(b => b === 0)) {
+    setCaption("Seed 00000 is not allowed. Click a box to set a 1.");
+    setEq("An LFSR seeded with all zeros never leaves 00000.");
+  } else {
+    setCaption(`Seed ${seed.join("")} loaded. Press a button.`);
+    setEq("");
+  }
+}
+
+function makeStreamToken(q, x, o) {
+  const g = token(q.bit, x, CY, q.idle
+    ? { size: 26, font: 14, color: "#9aa3b5", dash: "3 3", stroke: "#c3c9d4" }
+    : { size: 26, font: 15, ...COL.in });
+  place(g, x, CY, o);
+  return g;
+}
+
+async function clock(queue) {
+  const d = queue[0].bit;
+  const { f, nb, out, next } = step(state, d);
+
+  // 1) copies of s3 and s0 travel up the taps to the feedback XOR
+  const t3 = token(state[1], CX[1], CY, { size: 26, ...COL.tap });
+  const t0 = token(state[4], CX[4], CY, { size: 26, ...COL.tap });
+  const p3 = [[CX[1], CY], [FX, FY]];
+  const p0 = [[CX[4], CY], [CX[4], FY], [FX, FY]];
+  await tween(900, p => {
+    place(t3, ...along(p3, p)); place(t0, ...along(p0, p));
+  });
+  t3.remove(); t0.remove();
+  $("fLabel").textContent = `f = ${state[1]} ⊕ ${state[4]} = ${f}`;
+  const tf = token(f, FX, FY, { size: 26, ...COL.tap });
+  await hold(500);
+
+  // 2) f travels to the input XOR; the incoming bit d moves up to it
+  const dTok = streamTokens.shift();
+  const DW = XOR_X - 30;   // where d waits, just left of the XOR
+  const pf = [[FX, FY], [XOR_X, FY], [XOR_X, CY - 36]];
+  await tween(900, p => {
+    place(tf, ...along(pf, p));
+    place(dTok, STREAM_X0 + (DW - STREAM_X0) * p, CY, 1);
+  });
+  $("xorLabel").textContent = `${d} ⊕ ${f} → ${d === f ? "same" : "different"}`;
+  await hold(700);
+
+  // 3) the two meet in the XOR; the result appears
+  const nextQ = queue[STREAM_SHOW];
+  const newcomer = nextQ ? makeStreamToken(nextQ, STREAM_X0 - STREAM_SHOW * STREAM_DX, 0) : null;
+  const starts = streamTokens.map(t => t._x);
+  await tween(500, p => {
+    place(tf, XOR_X, CY - 36 + 36 * p, 1 - p);
+    place(dTok, DW + (XOR_X - DW) * p, CY, 1 - p);
+    streamTokens.forEach((t, j) => place(t, starts[j] + STREAM_DX * p, CY, 1));
+    if (newcomer) place(newcomer, STREAM_X0 - STREAM_SHOW * STREAM_DX + STREAM_DX * p, CY, p);
+  });
+  tf.remove(); dTok.remove();
+  if (newcomer) streamTokens.push(newcomer);
+  queue.shift();
+  $("xorLabel").textContent = `${d} ⊕ ${f} = ${nb}`;
+  const nTok = token(nb, XOR_X, CY, { size: 32, font: 19, ...COL.res });
+  await hold(600);
+
+  // 4) result enters s4, everything shifts right, s0 goes out
+  renderReg(["", "", "", "", ""]);
+  const regToks = state.map((b, i) => token(b, CX[i], CY, { size: 46, font: 26, stroke: "transparent", fill: "transparent" }));
+  await tween(800, p => {
+    place(nTok, XOR_X + (CX[0] - XOR_X) * p, CY, 1);
+    regToks.forEach((t, i) => {
+      if (i < 4) place(t, CX[i] + 80 * p, CY, 1);
+      else place(t, CX[4] + (OUT_X + 10 - CX[4]) * p, CY, 1 - p);
+    });
+  });
+  regToks.forEach(t => t.remove()); nTok.remove();
+  state = next; outBits.push(out); setOut(); renderReg(state);
+  $("fLabel").textContent = "f = s3 ⊕ s0";
+  $("xorLabel").textContent = "d ⊕ f";
+}
+
+async function run(mode) {
+  resetView();
+  if (seed.every(b => b === 0)) return;
+  const ds = mode === "zeros" ? Array(STAGES).fill(0) : lockStream(seed);
+  const queue = ds.map(b => ({ bit: b, idle: false }))
+    .concat(Array.from({ length: STREAM_SHOW }, () => ({ bit: 0, idle: true })));
+  streamTokens = queue.slice(0, STREAM_SHOW).map((q, k) => makeStreamToken(q, STREAM_X0 - k * STREAM_DX, 1));
+
+  if (mode === "zeros") {
+    setCaption("All-zeros input: the incoming stream is 0 0 0 0 0.");
+    setEq("d = 0 every time, so the new bit is just f. The register keeps changing.");
+  } else {
+    setCaption(`Lock-up input: the incoming stream is ${ds.join(" ")} (first bit in on the left).`);
+    setEq("Each incoming bit is the same as f, so d ⊕ f = 0 and a 0 enters every time.");
+  }
+
+  try {
+    await hold(HOLD_MS);
+    for (let k = 0; k < ds.length; k++) { await clock(queue); await hold(HOLD_MS); }
+    if (mode === "zeros") {
+      setCaption(`Five 0s have shifted in. Register is ${state.join("")}, not 00000.`);
+      setEq("Zeros on the input don't lock up a seeded LFSR. The feedback keeps it moving.");
+    } else {
+      setLocked(true);
+      $("fLabel").textContent = "f = 0 ⊕ 0 = 0";
+      $("xorLabel").textContent = "0 ⊕ 0 = 0";
+      setCaption("Lock Up!", true);
+      setEq("The register is 00000, so f = 0. While the line idles at 0, every next bit is 0 ⊕ 0 = 0.");
+    }
+  } catch (e) { if (e !== CANCEL) throw e; }
+}
+
+$("btnZeros").onclick = () => run("zeros");
+$("btnLock").onclick = () => run("lock");
+$("btnReset").onclick = () => resetView();
+resetView();
+</script>
+</body>
+</html>
